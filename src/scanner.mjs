@@ -24,8 +24,13 @@ export const SECRET_RULES = [
     id: 'SEC_CLOUDFLARE_TOKEN',
     label: 'Cloudflare API token',
     regex: /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{40}(?![A-Za-z0-9_-])/g,
-    validate: value =>
-      /[A-Za-z]/.test(value) && /[0-9]/.test(value) && !/^[0-9a-f]{40}$/i.test(value),
+    validate: (value, content, index) => {
+      if (!/[A-Za-z]/.test(value) || !/[0-9]/.test(value) || /^[0-9a-f]{40}$/i.test(value)) return false;
+      const lineStart = content.lastIndexOf('\n', index) + 1;
+      const newline = content.indexOf('\n', index);
+      const line = content.slice(lineStart, newline === -1 ? content.length : newline);
+      return /(?:CLOUDFLARE|CF_API|CF_TOKEN|WRANGLER)/i.test(line);
+    },
   },
   {
     id: 'SEC_SUPABASE_SERVICE_ROLE',
@@ -84,7 +89,7 @@ export function auditText(content, filePath = 'input.ts', options = {}) {
       rule.regex.lastIndex = 0;
       let m;
       while ((m = rule.regex.exec(content)) !== null) {
-        if (rule.validate && !rule.validate(m[0])) continue;
+        if (rule.validate && !rule.validate(m[0], content, m.index)) continue;
         if (/REDACTED|EXAMPLE|DUMMY|YOUR_KEY/i.test(m[0])) continue;
         findings.push({
           severity: 'BLOCK',
