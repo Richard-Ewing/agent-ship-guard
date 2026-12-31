@@ -69,15 +69,20 @@ if (args.includes('--init-hooks')) {
 }
 
 const strict = args.includes('--strict');
+const json = args.includes('--json');
 const targetArg = args.find(a => !a.startsWith('-') && a !== 'check') || '.';
 const report = scanDirectory(targetArg, { strict });
 
-console.log(
-  `agent-ship-guard scanned ${report.scannedFiles} files in ${report.durationMs}ms ` +
-    `(blockers: ${report.blockers.length}, warnings: ${report.warnings.length})`
-);
-for (const f of report.findings) {
-  console.log(`  [${f.severity}] ${f.file}:${f.line} (${f.ruleId}) -> ${f.message}`);
+if (json) {
+  console.log(JSON.stringify(report, null, 2));
+} else {
+  console.log(
+    `agent-ship-guard scanned ${report.scannedFiles} files in ${report.durationMs}ms ` +
+      `(blockers: ${report.blockers.length}, warnings: ${report.warnings.length})`
+  );
+  for (const f of report.findings) {
+    console.log(`  [${f.severity}] ${f.file}:${f.line} (${f.ruleId}) -> ${f.message}`);
+  }
 }
 
 process.exit(report.passed ? 0 : 1);
