@@ -91,6 +91,8 @@ if (!report.passed) {
 | `SEC_GOOGLE_API` | `BLOCK` | Hardcoded Google / Gemini API keys (`AIza*`) |
 | `SEC_GITHUB_PAT` | `BLOCK` | Hardcoded GitHub tokens (`ghp_*`, `gho_*`, `ghu_*`, `ghs_*`) |
 | `SEC_AWS_KEY` | `BLOCK` | Hardcoded AWS access keys (`AKIA*`) |
+| `SEC_CLOUDFLARE_TOKEN` | `BLOCK` | Cloudflare API tokens (40-character `[A-Za-z0-9_-]` tokens, hex digests excluded) |
+| `SEC_SUPABASE_SERVICE_ROLE` | `BLOCK` | Supabase service-role JWTs (`"role":"service_role"` payloads) |
 | `SEC_PRIVATE_KEY` | `BLOCK` | PEM private key blocks |
 | `MOCK_CATCH_RETURN` | `BLOCK` | Fake/mock/placeholder fallback returned inside production `catch {}` blocks |
 | `SLOP_PHRASE` | `WARN` | Synthetic AI filler phrases in docs and UI copy |

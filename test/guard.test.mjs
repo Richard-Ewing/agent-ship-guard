@@ -15,6 +15,38 @@ test('blocks hardcoded Stripe and Anthropic live keys', () => {
   assert.ok(ids.includes('SEC_ANTHROPIC_KEY'));
 });
 
+test('blocks Cloudflare API tokens and ignores 40-char hex digests', () => {
+  const cfFixture = ['A1b2C3d4E5f6G7h8', 'I9j0K1l2M3n4O5p6Q7r8S9t0'].join('');
+  const shaFixture = 'a'.repeat(40);
+  const code = [
+    `const cf = "${cfFixture}";`,
+    `const sha = "${shaFixture}";`,
+  ].join('\n');
+  const findings = auditText(code, 'src/deploy.mjs');
+  const ids = findings.map(f => f.ruleId);
+  assert.ok(ids.includes('SEC_CLOUDFLARE_TOKEN'));
+  assert.equal(ids.filter(id => id === 'SEC_CLOUDFLARE_TOKEN').length, 1);
+  assert.equal(findings.filter(f => f.line === 2).length, 0);
+});
+
+test('blocks Supabase service-role JWTs but not authenticated-role JWTs', () => {
+  const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const serviceRole = Buffer.from(JSON.stringify({ role: 'service_role', iss: 'supabase' })).toString('base64url');
+  const authenticated = Buffer.from(JSON.stringify({ role: 'authenticated', iss: 'supabase' })).toString('base64url');
+  const sig = 'x'.repeat(43);
+  const serviceJwt = `${header}.${serviceRole}.${sig}`;
+  const anonJwt = `${header}.${authenticated}.${sig}`;
+  const code = [
+    `const service = "${serviceJwt}";`,
+    `const anon = "${anonJwt}";`,
+  ].join('\n');
+  const findings = auditText(code, 'src/supabase.mjs');
+  const ids = findings.map(f => f.ruleId);
+  assert.ok(ids.includes('SEC_SUPABASE_SERVICE_ROLE'));
+  assert.equal(ids.filter(id => id === 'SEC_SUPABASE_SERVICE_ROLE').length, 1);
+  assert.equal(findings.filter(f => f.line === 2).length, 0);
+});
+
 test('blocks silent fake fallback returned inside production catch block', () => {
   const code = `
 export async function GET() {
