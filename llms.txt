@@ -1,0 +1,21 @@
+# agent-ship-guard (Agent-Readable Manifest)
+
+> Zero-dependency deterministic pre-commit and coding-agent Stop Hook catching leaked API keys, silent fake catch-block fallbacks, and AI-slop copy in under 50ms at $0 token cost.
+
+## Quick Commands
+- Run demo: `npx agent-ship-guard --demo`
+- Scan current repo: `npx agent-ship-guard check .`
+- Strict mode (fail on warnings): `npx agent-ship-guard check . --strict`
+- Print Git / Claude Code / Antigravity hook config: `npx agent-ship-guard --init-hooks`
+
+## Programmatic API (ESM, Node 20+)
+```js
+import { auditText, scanDirectory } from 'agent-ship-guard';
+const report = scanDirectory('.', { strict: true });
+```
+
+## Rules Enforced
+1. `SEC_*` (BLOCK): Stripe, Anthropic, OpenAI, Google/Gemini, GitHub, AWS keys, and PEM private keys.
+2. `MOCK_CATCH_RETURN` (BLOCK): Silent fake/mock/placeholder payloads returned inside production `catch {}` blocks.
+3. `SLOP_PHRASE` (WARN): Obvious AI filler phrases in docs/UI copy.
+4. `UNICODE_DASH` (WARN): Stray `U+2013` / `U+2014` em-dashes in copy.

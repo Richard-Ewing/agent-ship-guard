@@ -1,0 +1,35 @@
+{
+  "name": "agent-ship-guard",
+  "version": "1.0.0",
+  "description": "Zero-dependency pre-commit and coding-agent Stop Hook catching leaked API keys, fake catch-block mocks, and AI-slop copy in under 50ms.",
+  "type": "module",
+  "main": "./src/scanner.mjs",
+  "bin": {
+    "agent-ship-guard": "./bin/cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/guard.test.mjs",
+    "demo": "node ./bin/cli.mjs --demo"
+  },
+  "keywords": [
+    "claude-code",
+    "cursor",
+    "antigravity",
+    "ai-agents",
+    "pre-commit",
+    "secret-scanner",
+    "guardrails",
+    "zero-dependency",
+    "cli",
+    "security"
+  ],
+  "author": "Richard Ewing <richard@exogram.ai>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Richard-Ewing/agent-ship-guard.git"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
