@@ -36,6 +36,9 @@ node ./bin/cli.mjs check /path/to/your-repo
 
 # Strict mode (fail exit code 1 on warnings too)
 node ./bin/cli.mjs check /path/to/your-repo --strict
+
+# Machine-readable JSON output (for CI annotations / SARIF pipelines)
+node ./bin/cli.mjs check /path/to/your-repo --json
 ```
 
 ---
