@@ -20,6 +20,31 @@ export const SECRET_RULES = [
   { id: 'SEC_GOOGLE_API', label: 'Google / Gemini API key', regex: /\bAIza[0-9A-Za-z_-]{35}\b/g },
   { id: 'SEC_GITHUB_PAT', label: 'GitHub personal access token', regex: /\b(?:ghp|gho|ghu|ghs)_[A-Za-z0-9]{30,}\b/g },
   { id: 'SEC_AWS_KEY', label: 'AWS access key ID', regex: /\bAKIA[0-9A-Z]{16}\b/g },
+  {
+    id: 'SEC_CLOUDFLARE_TOKEN',
+    label: 'Cloudflare API token',
+    regex: /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{40}(?![A-Za-z0-9_-])/g,
+    validate: (value, content, index) => {
+      if (!/[A-Za-z]/.test(value) || !/[0-9]/.test(value) || /^[0-9a-f]{40}$/i.test(value)) return false;
+      const lineStart = content.lastIndexOf('\n', index) + 1;
+      const newline = content.indexOf('\n', index);
+      const line = content.slice(lineStart, newline === -1 ? content.length : newline);
+      return /(?:CLOUDFLARE|CF_API|CF_TOKEN|WRANGLER)/i.test(line);
+    },
+  },
+  {
+    id: 'SEC_SUPABASE_SERVICE_ROLE',
+    label: 'Supabase service-role JWT',
+    regex: /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-])/g,
+    validate: value => {
+      try {
+        const payload = JSON.parse(Buffer.from(value.split('.')[1], 'base64url').toString('utf8'));
+        return payload.role === 'service_role';
+      } catch {
+        return false;
+      }
+    },
+  },
   { id: 'SEC_PRIVATE_KEY', label: 'PEM private key block', regex: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g },
 ];
 
@@ -64,6 +89,7 @@ export function auditText(content, filePath = 'input.ts', options = {}) {
       rule.regex.lastIndex = 0;
       let m;
       while ((m = rule.regex.exec(content)) !== null) {
+        if (rule.validate && !rule.validate(m[0], content, m.index)) continue;
         if (/REDACTED|EXAMPLE|DUMMY|YOUR_KEY/i.test(m[0])) continue;
         findings.push({
           severity: 'BLOCK',
