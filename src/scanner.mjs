@@ -308,12 +308,29 @@ export function walkFiles(rootDir, maxBytes = 512 * 1024, ignoreMatchers = []) {
 export function scanDirectory(targetDir, options = {}) {
   const start = performance.now();
   const absDir = path.resolve(targetDir);
-  const ignoreMatchers = options.ignore === false ? [] : loadIgnorePatterns(absDir);
-  const files = walkFiles(absDir, undefined, ignoreMatchers);
+  let stat;
+  try {
+    stat = fs.statSync(absDir);
+  } catch {
+    throw new Error(`Target path does not exist: ${absDir}`);
+  }
+
+  let files;
+  let baseDir = absDir;
+  if (stat.isFile()) {
+    files = [absDir];
+    baseDir = path.dirname(absDir);
+  } else if (stat.isDirectory()) {
+    const ignoreMatchers = options.ignore === false ? [] : loadIgnorePatterns(absDir);
+    files = walkFiles(absDir, undefined, ignoreMatchers);
+  } else {
+    throw new Error(`Target path must be a file or directory: ${absDir}`);
+  }
+
   const findings = [];
 
   for (const file of files) {
-    const rel = path.relative(absDir, file).replace(/\\/g, '/');
+    const rel = path.relative(baseDir, file).replace(/\\/g, '/');
     let text;
     try {
       text = fs.readFileSync(file, 'utf8');
@@ -345,7 +362,7 @@ function toSarifLevel(severity) {
  * Convert a `scanDirectory` report into SARIF 2.1.0 JSON for GitHub Code Scanning.
  * Zero external dependencies.
  */
-export function toSarif(report, toolVersion = '1.0.0') {
+export function toSarif(report, toolVersion = '1.2.1') {
   const ruleMap = new Map();
   const results = [];
 

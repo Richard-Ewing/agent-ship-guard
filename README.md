@@ -3,12 +3,13 @@
 **Catch leaked API keys, fake `catch {}` mocks, and AI-slop copy before Claude Code, Cursor, or Antigravity pushes them to `main` (runs in <50ms, 0 dependencies, $0 token cost).**
 
 [![CI](https://github.com/Richard-Ewing/agent-ship-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/Richard-Ewing/agent-ship-guard/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](./LICENSE)
-[![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-0f172a.svg)](./package.json)
+[![npm version](https://img.shields.io/npm/v/agent-ship-guard.svg)](https://www.npmjs.com/package/agent-ship-guard)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](https://github.com/Richard-Ewing/agent-ship-guard/blob/main/LICENSE)
+[![Zero Dependencies](https://img.shields.io/badge/Dependencies-0-0f172a.svg)](https://github.com/Richard-Ewing/agent-ship-guard/blob/main/package.json)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-2563eb.svg)](https://nodejs.org)
 
 <p align="center">
-  <img src="./docs/demo.webp" alt="agent-ship-guard catching hardcoded Stripe keys, fake catch fallbacks, and AI slop in 1.4ms" width="100%" />
+  <img src="https://raw.githubusercontent.com/Richard-Ewing/agent-ship-guard/main/docs/demo.webp" alt="agent-ship-guard catching hardcoded Stripe keys, fake catch fallbacks, and AI slop in 1.4ms" width="100%" />
 </p>
 
 ## Why This Exists
@@ -27,19 +28,22 @@ Asking another LLM to review the diff adds latency, burns tokens, and still miss
 
 ```bash
 # Run the built-in Before vs. After demo
-git clone https://github.com/Richard-Ewing/agent-ship-guard.git
-cd agent-ship-guard
-npm run demo
+npx agent-ship-guard --demo
 
 # Audit your own repository right now
-node ./bin/cli.mjs check /path/to/your-repo
+npx agent-ship-guard check .
 
 # Strict mode (fail exit code 1 on warnings too)
-node ./bin/cli.mjs check /path/to/your-repo --strict
+npx agent-ship-guard check . --strict
 
-# Machine-readable JSON output (for CI annotations / SARIF pipelines)
-node ./bin/cli.mjs check /path/to/your-repo --json
+# Machine-readable JSON output (for CI annotations)
+npx agent-ship-guard check . --json
+
+# SARIF 2.1.0 output (for GitHub Code Scanning Security tab)
+npx agent-ship-guard check . --sarif
 ```
+
+Add a `.shipguardignore` file in your repo root (`.gitignore` glob syntax) to exclude intentional test fixtures or generated paths.
 
 ---
 
@@ -48,14 +52,14 @@ node ./bin/cli.mjs check /path/to/your-repo --json
 Print ready-to-paste hook configs:
 
 ```bash
-node ./bin/cli.mjs --init-hooks
+npx agent-ship-guard --init-hooks
 ```
 
 Example `.git/hooks/pre-commit`:
 
 ```bash
 #!/bin/sh
-node /path/to/agent-ship-guard/bin/cli.mjs check . --strict || exit 1
+npx --yes agent-ship-guard check . --strict || exit 1
 ```
 
 Example Claude Code / Antigravity `hooks.json` Stop Hook:
@@ -64,7 +68,7 @@ Example Claude Code / Antigravity `hooks.json` Stop Hook:
 {
   "hooks": {
     "Stop": [
-      { "command": "node /path/to/agent-ship-guard/bin/cli.mjs check ." }
+      { "command": "npx --yes agent-ship-guard check ." }
     ]
   }
 }
@@ -75,7 +79,7 @@ Example Claude Code / Antigravity `hooks.json` Stop Hook:
 ## Programmatic API (ESM)
 
 ```js
-import { auditText, scanDirectory } from './src/scanner.mjs';
+import { auditText, scanDirectory } from 'agent-ship-guard';
 
 const report = scanDirectory('.', { strict: true });
 if (!report.passed) {
@@ -105,6 +109,6 @@ if (!report.passed) {
 
 ## Agent-Readable Spec
 
-Coding agents can read [`llms.txt`](./llms.txt) directly for exact commands, rule IDs, and API exports.
+Coding agents can read [`llms.txt`](https://github.com/Richard-Ewing/agent-ship-guard/blob/main/llms.txt) directly for exact commands, rule IDs, and API exports.
 
 Built by [Richard Ewing](https://github.com/Richard-Ewing) (extracted from the deterministic QA gates running across [richardewing.io](https://richardewing.io), [exogram.ai](https://exogram.ai), and [careerwin.ai](https://careerwin.ai)). MIT licensed.

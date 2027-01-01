@@ -181,3 +181,41 @@ test('.shipguardignore matcher resists catastrophic backtracking on repeated **/
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('CLI supports --version and --help without scanning current directory', () => {
+  const cli = path.resolve('bin/cli.mjs');
+  const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
+
+  const ver = spawnSync(process.execPath, [cli, '--version'], { encoding: 'utf8' });
+  assert.equal(ver.status, 0);
+  assert.equal(ver.stdout.trim(), pkg.version);
+
+  const help = spawnSync(process.execPath, [cli, '--help'], { encoding: 'utf8' });
+  assert.equal(help.status, 0);
+  assert.ok(help.stdout.includes('--sarif'));
+  assert.ok(help.stdout.includes('--strict'));
+});
+
+test('scanDirectory and CLI fail closed on nonexistent path and support single file targets', () => {
+  const cli = path.resolve('bin/cli.mjs');
+  const missing = path.join(os.tmpdir(), `shipguard-does-not-exist-${Date.now()}`);
+
+  assert.throws(() => scanDirectory(missing), /Target path does not exist/);
+
+  const proc = spawnSync(process.execPath, [cli, 'check', missing], { encoding: 'utf8' });
+  assert.equal(proc.status, 1);
+  assert.ok(proc.stderr.includes('Target path does not exist'));
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shipguard-single-'));
+  try {
+    const stripeFixture = ['sk', 'live', '4f8b9c2d1e0a7b6c5d4e3f2a1b'].join('_');
+    const filePath = path.join(dir, 'pay.ts');
+    fs.writeFileSync(filePath, `const k = "${stripeFixture}";\n`);
+    const singleReport = scanDirectory(filePath);
+    assert.equal(singleReport.scannedFiles, 1);
+    assert.equal(singleReport.blockers.length, 1);
+    assert.equal(singleReport.passed, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

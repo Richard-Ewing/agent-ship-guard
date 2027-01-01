@@ -30,7 +30,7 @@ export async function POST(req) {
   const elapsed = (performance.now() - start).toFixed(2);
 
   console.log('========================================================================');
-  console.log(' AGENT-SHIP-GUARD v1.0.0 - BEFORE vs AFTER CODING AGENT COMMIT CHECK');
+  console.log(` AGENT-SHIP-GUARD v${pkgVersion} - BEFORE vs AFTER CODING AGENT COMMIT CHECK`);
   console.log('========================================================================\n');
   console.log('BEFORE (Unchecked AI Agent Diff):');
   console.log('  git commit -> passes syntax check -> ships silently to main:\n');
@@ -63,6 +63,34 @@ function printHooks() {
   );
 }
 
+function printHelp() {
+  console.log(`agent-ship-guard v${pkgVersion}
+
+Catch leaked API keys, silent catch-block mocks, and AI-slop copy before commit.
+
+Usage:
+  agent-ship-guard [check] [path] [options]
+
+Options:
+  --strict        Exit 1 on warnings as well as blockers
+  --json          Output machine-readable JSON report
+  --sarif         Output SARIF 2.1.0 JSON for GitHub Code Scanning
+  --demo          Run built-in Before vs After demo (0 API keys)
+  --init-hooks    Print Git pre-commit and agent Stop Hook configs
+  -v, --version   Print version
+  -h, --help      Show this help message`);
+}
+
+if (args.includes('--version') || args.includes('-v')) {
+  console.log(pkgVersion);
+  process.exit(0);
+}
+
+if (args.includes('--help') || args.includes('-h')) {
+  printHelp();
+  process.exit(0);
+}
+
 if (args.includes('--demo')) {
   printDemo();
   process.exit(0);
@@ -77,7 +105,14 @@ const strict = args.includes('--strict');
 const json = args.includes('--json');
 const sarif = args.includes('--sarif');
 const targetArg = args.find(a => !a.startsWith('-') && a !== 'check') || '.';
-const report = scanDirectory(targetArg, { strict });
+
+let report;
+try {
+  report = scanDirectory(targetArg, { strict });
+} catch (err) {
+  console.error(`agent-ship-guard error: ${err.message}`);
+  process.exit(1);
+}
 
 if (sarif) {
   console.log(JSON.stringify(toSarif(report, pkgVersion), null, 2));
