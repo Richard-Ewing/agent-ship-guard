@@ -209,3 +209,59 @@ export function scanDirectory(targetDir, options = {}) {
     findings,
   };
 }
+
+function toSarifLevel(severity) {
+  return severity === 'BLOCK' ? 'error' : 'warning';
+}
+
+/**
+ * Convert a `scanDirectory` report into SARIF 2.1.0 JSON for GitHub Code Scanning.
+ * Zero external dependencies.
+ */
+export function toSarif(report, toolVersion = '1.0.0') {
+  const ruleMap = new Map();
+  const results = [];
+
+  for (const f of report.findings) {
+    if (!ruleMap.has(f.ruleId)) {
+      ruleMap.set(f.ruleId, {
+        id: f.ruleId,
+        shortDescription: { text: f.ruleId },
+        defaultConfiguration: { level: toSarifLevel(f.severity) },
+      });
+    }
+    results.push({
+      ruleId: f.ruleId,
+      level: toSarifLevel(f.severity),
+      message: { text: f.message },
+      locations: [
+        {
+          physicalLocation: {
+            artifactLocation: { uri: f.file.replace(/\\/g, '/') },
+            region: {
+              startLine: f.line,
+            },
+          },
+        },
+      ],
+    });
+  }
+
+  return {
+    version: '2.1.0',
+    $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: 'agent-ship-guard',
+            version: toolVersion,
+            informationUri: 'https://github.com/Richard-Ewing/agent-ship-guard',
+            rules: Array.from(ruleMap.values()),
+          },
+        },
+        results,
+      },
+    ],
+  };
+}
