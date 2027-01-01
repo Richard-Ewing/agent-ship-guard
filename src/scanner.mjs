@@ -149,7 +149,130 @@ export function auditText(content, filePath = 'input.ts', options = {}) {
   return findings;
 }
 
-export function walkFiles(rootDir, maxBytes = 512 * 1024) {
+/**
+ * Match a single path segment against a wildcard pattern (`*` and `?`)
+ * using iterative two-pointer matching (linear time, zero regex backtracking).
+ */
+function matchSegment(pattern, text) {
+  let p = 0;
+  let t = 0;
+  let starIdx = -1;
+  let matchIdx = 0;
+
+  while (t < text.length) {
+    if (p < pattern.length && (pattern[p] === '?' || pattern[p] === text[t])) {
+      p++;
+      t++;
+    } else if (p < pattern.length && pattern[p] === '*') {
+      starIdx = p++;
+      matchIdx = t;
+    } else if (starIdx !== -1) {
+      p = starIdx + 1;
+      t = ++matchIdx;
+    } else {
+      return false;
+    }
+  }
+  while (p < pattern.length && pattern[p] === '*') p++;
+  return p === pattern.length;
+}
+
+// Match path segments against pattern segments where ** matches 0+ segments.
+// Uses iterative DP so repeated globstar patterns run in O(N*M).
+function matchSegments(patternSegs, pathSegs) {
+  const m = patternSegs.length;
+  const n = pathSegs.length;
+  const prev = new Uint8Array(n + 1);
+  prev[0] = 1;
+
+  for (let i = 0; i < m; i++) {
+    const pSeg = patternSegs[i];
+    const curr = new Uint8Array(n + 1);
+    if (pSeg === '**') {
+      curr[0] = prev[0];
+      for (let j = 1; j <= n; j++) {
+        curr[j] = prev[j] || curr[j - 1];
+      }
+    } else {
+      for (let j = 1; j <= n; j++) {
+        if (prev[j - 1] && matchSegment(pSeg, pathSegs[j - 1])) {
+          curr[j] = 1;
+        }
+      }
+    }
+    prev.set(curr);
+  }
+  return prev[n] === 1;
+}
+
+// Compile a single safe ignore pattern into a linear-time predicate.
+// Supports # comments, trailing / directories, globstar, *, and ?.
+function compileIgnorePattern(rawPattern) {
+  let pattern = rawPattern.trim().replace(/\\/g, '/');
+  if (!pattern || pattern.startsWith('#')) return null;
+
+  const isDirOnly = pattern.endsWith('/');
+  if (isDirOnly) pattern = pattern.slice(0, -1);
+  if (pattern.startsWith('./')) pattern = pattern.slice(2);
+  const anchored = pattern.startsWith('/');
+  if (anchored) pattern = pattern.slice(1);
+  if (!pattern) return null;
+
+  const rawSegs = pattern.split('/').filter(Boolean);
+  const patternSegs = [];
+  for (const seg of rawSegs) {
+    if (seg === '**' && patternSegs[patternSegs.length - 1] === '**') continue;
+    patternSegs.push(seg);
+  }
+  const hasSlash = rawSegs.length > 1;
+  const effective = anchored || hasSlash ? patternSegs : ['**', ...patternSegs];
+
+  return (relPath, isDir = false) => {
+    const normalized = relPath.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if (!normalized) return false;
+    const pathSegs = normalized.split('/');
+
+    if (isDirOnly) {
+      if (!isDir && pathSegs.length === 1) return false;
+      const limit = isDir ? pathSegs.length : pathSegs.length - 1;
+      for (let k = 1; k <= limit; k++) {
+        if (matchSegments(effective, pathSegs.slice(0, k))) return true;
+      }
+      return false;
+    }
+
+    if (matchSegments(effective, pathSegs)) return true;
+    if (!isDir && pathSegs.length > 1) {
+      for (let k = 1; k < pathSegs.length; k++) {
+        if (matchSegments(effective, pathSegs.slice(0, k))) return true;
+      }
+    }
+    return false;
+  };
+}
+
+/**
+ * Load `.shipguardignore` from `rootDir` (if present) into predicate functions.
+ */
+export function loadIgnorePatterns(rootDir) {
+  const ignorePath = path.join(rootDir, '.shipguardignore');
+  if (!fs.existsSync(ignorePath)) return [];
+  let text;
+  try {
+    text = fs.readFileSync(ignorePath, 'utf8');
+  } catch {
+    return [];
+  }
+  return text.split(/\r?\n/).map(compileIgnorePattern).filter(Boolean);
+}
+
+export function isIgnored(relPath, matchers, isDir = false) {
+  if (!matchers || matchers.length === 0) return false;
+  const normalized = relPath.replace(/\\/g, '/');
+  return matchers.some(match => match(normalized, isDir));
+}
+
+export function walkFiles(rootDir, maxBytes = 512 * 1024, ignoreMatchers = []) {
   const results = [];
   function visit(dir) {
     let entries;
@@ -161,9 +284,12 @@ export function walkFiles(rootDir, maxBytes = 512 * 1024) {
     for (const entry of entries) {
       if (DEFAULT_IGNORE_DIRS.has(entry.name)) continue;
       const full = path.join(dir, entry.name);
+      const rel = path.relative(rootDir, full).replace(/\\/g, '/');
       if (entry.isDirectory()) {
+        if (isIgnored(rel, ignoreMatchers, true)) continue;
         visit(full);
       } else if (entry.isFile()) {
+        if (isIgnored(rel, ignoreMatchers, false)) continue;
         const ext = path.extname(entry.name).toLowerCase();
         if (!CODE_EXTS.has(ext) && !COPY_EXTS.has(ext)) continue;
         try {
@@ -182,7 +308,8 @@ export function walkFiles(rootDir, maxBytes = 512 * 1024) {
 export function scanDirectory(targetDir, options = {}) {
   const start = performance.now();
   const absDir = path.resolve(targetDir);
-  const files = walkFiles(absDir);
+  const ignoreMatchers = options.ignore === false ? [] : loadIgnorePatterns(absDir);
+  const files = walkFiles(absDir, undefined, ignoreMatchers);
   const findings = [];
 
   for (const file of files) {

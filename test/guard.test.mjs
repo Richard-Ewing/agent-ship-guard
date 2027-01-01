@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { auditText, toSarif } from '../src/scanner.mjs';
+import { auditText, isIgnored, loadIgnorePatterns, scanDirectory, toSarif } from '../src/scanner.mjs';
 
 test('blocks hardcoded Stripe and Anthropic live keys', () => {
   const stripeFixture = ['sk', 'live', '4f8b9c2d1e0a7b6c5d4e3f2a1b'].join('_');
@@ -135,6 +135,48 @@ test('CLI --sarif outputs valid SARIF 2.1.0 JSON and exits 1 on blockers', () =>
     const parsedClean = JSON.parse(cleanOut);
     assert.equal(parsedClean.version, '2.1.0');
     assert.equal(parsedClean.runs[0].results.length, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('scanDirectory respects .shipguardignore directories (with or without trailing slash), globs, and comments', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shipguard-ignore-'));
+  try {
+    const stripeFixture = ['sk', 'live', '4f8b9c2d1e0a7b6c5d4e3f2a1b'].join('_');
+    fs.mkdirSync(path.join(dir, 'fixtures'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'bare_fixtures'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '.shipguardignore'),
+      ['# Intentional test fixtures', '', 'fixtures/', 'bare_fixtures', '*.snap.js', 'src/ignored.ts'].join('\n')
+    );
+    fs.writeFileSync(path.join(dir, 'fixtures', 'sample.ts'), `const k = "${stripeFixture}";\n`);
+    fs.writeFileSync(path.join(dir, 'bare_fixtures', 'sample.ts'), `const k = "${stripeFixture}";\n`);
+    fs.writeFileSync(path.join(dir, 'src', 'demo.snap.js'), `const k = "${stripeFixture}";\n`);
+    fs.writeFileSync(path.join(dir, 'src', 'ignored.ts'), `const k = "${stripeFixture}";\n`);
+    fs.writeFileSync(path.join(dir, 'src', 'real.ts'), `const k = "${stripeFixture}";\n`);
+
+    const report = scanDirectory(dir);
+    assert.equal(report.scannedFiles, 1);
+    assert.equal(report.findings.length, 1);
+    assert.equal(report.findings[0].file, 'src/real.ts');
+    assert.equal(scanDirectory(dir, { ignore: false }).findings.length, 5);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('.shipguardignore matcher resists catastrophic backtracking on repeated **/ patterns', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shipguard-redos-'));
+  try {
+    fs.writeFileSync(path.join(dir, '.shipguardignore'), '**/**/**/**/**/**/**/**/target.ts\n');
+    const matchers = loadIgnorePatterns(dir);
+    const longPath = `${'a/'.repeat(60)}miss.ts`;
+    const start = performance.now();
+    assert.equal(isIgnored(longPath, matchers, false), false);
+    assert.equal(isIgnored('x/y/z/target.ts', matchers, false), true);
+    assert.ok(performance.now() - start < 50);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
