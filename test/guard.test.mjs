@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { auditText } from '../src/scanner.mjs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { auditText, toSarif } from '../src/scanner.mjs';
 
 test('blocks hardcoded Stripe and Anthropic live keys', () => {
   const stripeFixture = ['sk', 'live', '4f8b9c2d1e0a7b6c5d4e3f2a1b'].join('_');
@@ -89,4 +93,49 @@ export async function GET() {
 }`;
   const findings = auditText(cleanCode, 'app/api/metrics/route.ts');
   assert.equal(findings.length, 0);
+});
+
+test('toSarif emits valid SARIF 2.1.0 with mapped levels and deduplicated rules', () => {
+  const stripeFixture = ['sk', 'live', '4f8b9c2d1e0a7b6c5d4e3f2a1b'].join('_');
+  const code = `const a = "${stripeFixture}";\nconst b = "${stripeFixture}";`;
+  const findings = [
+    ...auditText(code, 'src\\pay.ts'),
+    ...auditText('Let us delve into this.', 'README.md'),
+  ];
+  const sarif = toSarif({ findings }, '1.0.0');
+
+  assert.equal(sarif.version, '2.1.0');
+  assert.equal(sarif.$schema, 'https://json.schemastore.org/sarif-2.1.0.json');
+  assert.equal(sarif.runs.length, 1);
+  assert.equal(sarif.runs[0].tool.driver.name, 'agent-ship-guard');
+  assert.equal(sarif.runs[0].tool.driver.version, '1.0.0');
+  assert.equal(sarif.runs[0].tool.driver.rules.length, 2);
+  assert.equal(sarif.runs[0].results.length, 3);
+  assert.equal(sarif.runs[0].results[0].level, 'error');
+  assert.equal(sarif.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri, 'src/pay.ts');
+  assert.equal(sarif.runs[0].results[2].level, 'warning');
+});
+
+test('CLI --sarif outputs valid SARIF 2.1.0 JSON and exits 1 on blockers', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shipguard-sarif-'));
+  try {
+    const cli = path.resolve('bin/cli.mjs');
+    const stripeFixture = ['sk', 'live', '4f8b9c2d1e0a7b6c5d4e3f2a1b'].join('_');
+    fs.writeFileSync(path.join(dir, 'index.js'), `const k = "${stripeFixture}";\n`);
+
+    const blocked = spawnSync(process.execPath, [cli, dir, '--sarif'], { encoding: 'utf8' });
+    assert.equal(blocked.status, 1);
+    const parsedBlocked = JSON.parse(blocked.stdout);
+    assert.equal(parsedBlocked.version, '2.1.0');
+    assert.equal(parsedBlocked.runs[0].results.length, 1);
+    assert.equal(parsedBlocked.runs[0].results[0].ruleId, 'SEC_STRIPE_LIVE');
+
+    fs.writeFileSync(path.join(dir, 'index.js'), 'export const ok = true;\n');
+    const cleanOut = execFileSync(process.execPath, [cli, dir, '--sarif'], { encoding: 'utf8' });
+    const parsedClean = JSON.parse(cleanOut);
+    assert.equal(parsedClean.version, '2.1.0');
+    assert.equal(parsedClean.runs[0].results.length, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

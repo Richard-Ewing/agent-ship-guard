@@ -1,5 +1,10 @@
 #!/usr/bin/env node
-import { auditText, scanDirectory } from '../src/scanner.mjs';
+import fs from 'node:fs';
+import { auditText, scanDirectory, toSarif } from '../src/scanner.mjs';
+
+const pkgVersion = JSON.parse(
+  fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+).version;
 
 const args = process.argv.slice(2);
 
@@ -70,10 +75,13 @@ if (args.includes('--init-hooks')) {
 
 const strict = args.includes('--strict');
 const json = args.includes('--json');
+const sarif = args.includes('--sarif');
 const targetArg = args.find(a => !a.startsWith('-') && a !== 'check') || '.';
 const report = scanDirectory(targetArg, { strict });
 
-if (json) {
+if (sarif) {
+  console.log(JSON.stringify(toSarif(report, pkgVersion), null, 2));
+} else if (json) {
   console.log(JSON.stringify(report, null, 2));
 } else {
   console.log(
